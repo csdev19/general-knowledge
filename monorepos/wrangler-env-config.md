@@ -11,11 +11,17 @@ exactly one place.
 ## Env vars live in `.env`, never in a `vars` block
 
 **Never declare a `vars` / `[vars]` / `[env.*]` block in `wrangler.jsonc`.** Recent Wrangler
-versions auto-load `.env` (and `.dev.vars` for local Worker secrets) at dev and build time, so a
-`vars` block duplicates config and drifts from `.env` — which is the single source of truth.
+versions auto-load `.env` and `.env.local` at dev and build time, so a `vars` block duplicates
+config and drifts from `.env` — which is the single source of truth.
 
-- **Local:** each app has its own `.env` (public/build vars) and `.dev.vars` (local Worker
-  secrets). Copy the app's `.env.example` and fill it in.
+- **Local:** each app has its own `.env` for every local variable, public/build vars and local
+  Worker secrets alike (`.env.local` for a personal override; later wins). Copy the app's
+  `.env.example` and fill it in, or generate `.env` from the secret store (gitignored, owner-only).
+  Wrangler reads `.dev.vars` next to the config first, and loads `.env` then `.env.local` only when
+  that file does not exist (verified in Wrangler 4.110, `getVarsForDev`; `@cloudflare/vite-plugin`
+  calls the same function).
+- **Never create `.dev.vars`.** If one exists, Wrangler silently ignores `.env` and `.env.local`,
+  so values go missing or stale with no error. Delete it and move its keys into `.env`.
 - **Production:** values travel in the same `wrangler deploy` as the code, through
   `--secrets-file` — never as a separate `secret put` step and never through the action's
   `secrets:` input, which deploys on its own and is refused once a version has been uploaded
