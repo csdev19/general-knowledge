@@ -148,7 +148,7 @@ when flattening multiple folders into one process namespace.
 
 A Worker reads bindings, not arbitrary parent-process environment variables.
 This applies both to direct `wrangler dev` and SSR with `@cloudflare/vite-plugin`.
-Default Wrangler dev loading uses `.env`/`.dev.vars`; wrapping the Vite host
+Default Wrangler dev loading uses `.env` (never create `.dev.vars`); wrapping the Vite host
 alone does not establish that server-side Worker values are present.
 
 For a generated-file adapter, use this contract:
@@ -162,7 +162,7 @@ For a generated-file adapter, use this contract:
 5. Replace the destination atomically after success, clean up on failure, and
    define concurrent-writer behavior. `install -m 600` restricts permissions but
    is not by itself an atomic-rename or concurrency guarantee.
-6. Detect competing legacy files. Wrangler can prefer `.dev.vars` over `.env`;
+6. Detect competing legacy files. An existing `.dev.vars` makes Wrangler ignore `.env` entirely: delete it, never adopt it;
    Vite/Bun/mode-specific files can add their own precedence.
 7. Verify a synthetic binding **inside the Worker**, including its Node
    compatibility surface if code reads `process.env` there.
