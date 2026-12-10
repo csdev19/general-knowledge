@@ -33,35 +33,112 @@ rather than adding a row.
 
 ## When parallel agents pay, and when they don't
 
+> **Corrected 2026-12-10:** the concurrency defaults and design pipeline below used to fan out
+> Sonnet writers in parallel across subtasks of the same feature. External empirical studies and
+> our own December 2026 measurements showed that parallel writers on coupled steps degrade quality
+> and raise cost even on cheap models. **Within one task or feature, execute steps sequentially,
+> one at a time.** Reserve parallelism for truly independent features in separate threads and
+> worktrees (zero shared mutable state) or isolated read-only sweeps. See
+> ["Sequential within a task, unhobbling, and the 3-step review cycle"](#sequential-within-a-task-unhobbling-and-the-3-step-review-cycle)
+> below.
+
 Parallel is not the problem. Parallel on the wrong model, or on the wrong kind of work, is.
 
-**Parallel pays when** the work items are independent, the model has quota to spare, and a
-lost run is cheap. Five audits on Sonnet, one per surface, each writing its own report:
-fast, cheap, nothing cut off.
+**Parallel pays when** the work items are genuinely independent (separate features in separate
+worktrees, or read-only research/audits that share no mutable state), the model has quota to spare,
+and a lost run is cheap.
 
-**Parallel wastes when three things combine:**
+**Parallel wastes — and degrades quality — when:**
 
-1. **A small quota.** N agents consume N times as fast; the cap arrives in minutes.
-2. **A cap cuts every agent in flight at once.** Two at a time loses at most two runs; seven
+1. **Steps belong to the same coupled task (`A → B`).** Parallel writers cannot see each other's
+   implicit decisions (naming, contracts, edge cases), introducing conflicting assumptions and
+   compounding coordination errors.
+2. **A small quota.** N agents consume N times as fast; the cap arrives in minutes.
+3. **A cap cuts every agent in flight at once.** Two at a time loses at most two runs; seven
    at a time loses seven. Runs that have not started cost nothing.
-3. **Exploratory work.** Agents that each read the same inputs (reports, codebase, ADRs,
+4. **Exploratory work.** Agents that each read the same inputs (reports, codebase, ADRs,
    web) pay for the same reading N times.
 
-In one line: parallelize what is cheap and independent, serialize what is expensive or
-shares the same reading.
+In one line: **serialize every coupled step inside a feature; parallelize only independent features
+in separate worktrees (or read-only sweeps).**
 
 ### Concurrency defaults
 
-| Model | Agents at once | Condition |
+| Model | Concurrency | Condition |
 | --- | --- | --- |
-| Sonnet | 5–6 | independent items, each with its own output file: drafts, research, implementation, review |
-| Haiku high | 5–6 | mechanical units with an exact brief |
+| Sonnet | 1 per feature/layer (sequential) | coupled implementation steps inside one task; independent features run in separate threads and worktrees |
+| Haiku high | bounded read-only sweeps | mechanical reads, log summaries, or independent searches with an exact brief (<100k prompt tokens) |
 
 Opus and Fable are not fan-out models; they run one main session each.
 
 **Shared reading goes first, once.** When several agents need the same material, one agent
 reads it and writes a digest file; the others read the digest. A first run on any new kind
 of task is a measurement: dispatch one, read its cost, then decide how many more fit.
+
+## Sequential within a task, unhobbling, and the 3-step review cycle
+
+Empirical research from 2025–2026 and our own production runs converge on four rules for modern
+frontier models:
+
+1. **Match architecture to task structure — sequential inside a feature, parallel only across
+   independent worktrees.**
+   - **Evidence — Google DeepMind & MIT ([Towards a Science of Scaling Agent Systems](https://arxiv.org/abs/2512.08296),
+     Kim et al., Dec 2025):** across controlled multi-agent evaluations, multi-agent setups
+     degraded performance by **-39% to -70%** on sequential planning/step-dependent tasks due to
+     coordination overhead and error amplification (up to 17.2× without central verification),
+     while improving genuinely parallelizable, decomposable tasks by up to **+80.9%**. Once a
+     single agent reaches baseline competence, forcing multi-agent coordination hits capability
+     saturation.
+   - **Evidence — Cognition ([Don't Build Multi-Agents](https://cognition.com/blog/dont-build-multi-agents),
+     Walden Yan, June 2025):** *"actions carry implicit decisions."* Parallel agents writing parts
+     of the same feature make conflicting implicit choices because they lack shared context; writes
+     within a feature must remain single-threaded and sequential, with parallel subagents limited
+     to read-only gathering or decoupled worktrees.
+2. **Fold org-chart specialist subagents into a single loop with on-demand skills.**
+   - **Evidence — Anthropic Applied AI ([Building agents: When to fold subagents into your main agent loop](https://claude.com/resources/articles/building-agents-when-to-fold-subagents-into-your-main-agent-loop),
+     Diane Sarkis, Oct 2026) and Anthropic ([Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/),
+     Lance Martin, Dec 2026):** a single loop using progressive disclosure (skills loaded on
+     demand) avoids lossy "telephone game" handoffs and "Frankenprompts", running roughly **2×
+     faster** in an enterprise migration. Requiring delegation to a fact-finding specialist raised
+     cost **~55%** due to redundant lookups.
+   - **When subagents still earn their keep:** (a) **fresh-context verification** to eliminate
+     anchoring/sycophancy bias, (b) **context isolation** (isolating noisy logs/sweeps or running
+     one self-contained unit sequentially so the main thread stays light), and (c) **modular
+     permissioning / hard tool boundaries** (e.g. a file-and-shell-only implementer sandbox).
+3. **Remove old-model scaffolding ("unhobbling") while keeping hard boundaries.**
+   - **Evidence — Anthropic ([Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/)):**
+     on support-desk benchmarks, verification rituals ("double-check after every action") added
+     **~23%** cost with zero accuracy gain; per-tool-call reviewers added **~89%** with no gain;
+     prompt boosters (`IMPORTANT`, `MUST`, `CRITICAL`) added **~11%**; and undersized soft token
+     countdowns caused premature handoffs (late-shift resolution dropped from 100% to 41%).
+     Claude Code removed over 80% of its legacy system prompt on Claude 5-generation models with no
+     coding regression.
+   - **What stays:** clear goals and acceptance criteria, hard permission/write boundaries,
+     required human approvals, and hard safety backstops (turn/budget caps).
+4. **Use one 3-step review cycle instead of multi-round review loops.**
+   - **Step 1 — Propose / build:** the author session writes the spec or implementation and runs
+     validation.
+   - **Step 2 — One independent review:** a fresh cross-family verifier reviews the finished
+     artifact **once** against the criteria (no intermediate per-step reviews, no duplicate
+     weak-point pass on top of spec review, no delta re-review pass after fixes).
+   - **Step 3 — Fix, strengthen, validate, and close:** the author judges every finding against the
+     code, fixes real blockers/bugs, re-runs validation, records outcomes, and hands off.
+   - **Exception for metered remote checks:** automated remote PR reviewers on GitHub operate on
+     small diffs without re-reading session context, so a small bounded remote fix-round cap
+     remains worthwhile for mechanical fixes. Never loop any adversarial reviewer "until zero
+     findings".
+
+### Measured example: process-cost baseline, 2026-12-10
+
+On an owner workspace (`rumik-workspace`, 14 stacked PRs), API-equivalent spend totaled about $282:
+design ~$101, execution-plan writing ~$112 (driven by 12 blind read-back rounds under a
+"zero-findings" exit condition across 21 docs), and the build itself ~$60 for 8 issues (~$7.50 per
+issue, running a Sonnet high coordinator with sequential workers). 87% of main-thread spend
+occurred above 100k context tokens. A cross-family verifier (Gemini 4 Neon) ran 11 times with ~94
+findings and 1 false positive — catching 18 findings on a PR where local automated review found 0 —
+while 21 local automated review rounds cost $11.87 and rarely found defects past round 1.
+Full numbers live in
+[cs-tack `docs/evidence/2026-12-10-process-cost.md`](https://github.com/niway-dev/cs-tack/blob/main/docs/evidence/2026-12-10-process-cost.md).
 
 ### The pipeline for design work
 
