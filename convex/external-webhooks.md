@@ -69,6 +69,12 @@ front: it is one more deployable and one more secret.
   delivery and schedules the processing (`ctx.scheduler.runAfter(0, ...)`) in the same
   transaction, then returns 2XX. If the mutation throws, return an error, so the delivery counts
   as failed and can be redelivered.
+  After the 2XX, GitHub considers the delivery done, so a processing failure is yours to retry.
+  Keep the recorded delivery as an inbox row with a status (`pending`, `done`, `failed`); a
+  scheduled mutation runs exactly once, but a scheduled action (needed to call GitHub back) runs
+  at most once, so a periodic job retries rows still `pending` or `failed` past a deadline, with
+  idempotent processing (rule 4) and a retry cap after which the row stays `failed` for a person
+  to inspect.
 - **GitHub does not redeliver failed deliveries on its own.** A delivery that failed is lost
   until someone redelivers it, by hand or through the REST API. A low-frequency scheduled job that
   lists recent failed deliveries and asks for redelivery closes the gap. That job is a safety net
