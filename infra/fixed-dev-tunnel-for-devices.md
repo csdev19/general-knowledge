@@ -104,6 +104,8 @@ the zone, which is what made rule 3 and rule 6 matter. Decision record: the proj
 
 ## Related
 
+- [`../convex/external-webhooks.md`](../convex/external-webhooks.md): the other reason to need a
+  public URL in development, a provider's webhook reaching a local backend.
 - [`infisical-secrets.md`](./infisical-secrets.md): folders by risk, tags by consumer; the token
   above is one more consumer tag (`tunnel-tools`) in a `/cloudflare` folder.
 - [`deploy-environments.md`](./deploy-environments.md): when a deployed pre-production tier is worth

@@ -121,3 +121,4 @@ curl -s <deployment>.convex.site/api/auth/get-session  # 200 "null" → auth dep
 - [Better Auth in Convex](./better-auth.md) — the server + the auth version constraints.
 - [Expo dev builds & Metro](../mobile/expo-dev-builds-and-metro.md) — running it on device.
 - [Convex module paths](./module-paths.md) — the naming rule the first push enforces.
+- [External webhooks](./external-webhooks.md) — what the `.convex.site` URL receives from outside systems.
