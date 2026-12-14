@@ -116,6 +116,11 @@ gh api repos/<owner>/<repo>/pulls/<n> --jq '.stack'
 # null                                          -> not a layer: repair it
 ```
 
+If the pull request object has no `stack` key at all (not `null`), the REST version in use does not
+expose it, and it says nothing about membership. Read the stack itself:
+`gh api repos/<owner>/<repo>/stacks/<stack-number> --jq '[.pull_requests[].number]'`, where the number
+is the one `gh stack link` or `submit` printed, and require every layer in that list.
+
 Every layer must show the same `stack.number`. From a
 checkout, `gh stack view --json` is the second check: `branches[].pr.number` for every layer, no
 layer with `needsRebase: true`. Neither check replaces the other: `view` reads the local stack,
